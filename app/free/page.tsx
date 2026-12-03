@@ -11,12 +11,19 @@ import {
   CONTENIDO_DEFAULTS,
   type ContenidoSitio,
 } from "@/lib/contenido"
+import { obtenerSorteoActivo } from "@/lib/database"
 
 export default function FreePage() {
   const [contenido, setContenido] = useState<ContenidoSitio>(CONTENIDO_DEFAULTS)
 
+  // null = cargando; false = participación cerrada (o sin sorteo)
+  const [abierto, setAbierto] = useState<boolean | null>(null)
+
   useEffect(() => {
     obtenerContenido().then(setContenido)
+    obtenerSorteoActivo()
+      .then((s) => setAbierto(s?.estado === "activo"))
+      .catch(() => setAbierto(true))
   }, [])
 
   return (
@@ -42,8 +49,21 @@ export default function FreePage() {
 
       <main className="container mx-auto px-4 py-10">
         <div className="max-w-2xl mx-auto">
-          <IntroParticipacionGratuita />
-          <FormularioGratis volverAlInicio />
+          {abierto === false ? (
+            <div className="rounded-xl border border-[#ff0040]/20 bg-[#ff0040]/10 px-6 py-8 text-center text-white">
+              <h2 className="mb-2 text-xl font-semibold">
+                {contenido.hero_cerrado_titulo}
+              </h2>
+              <p className="text-gray-400">
+                {contenido.hero_cerrado_descripcion}
+              </p>
+            </div>
+          ) : (
+            <>
+              <IntroParticipacionGratuita />
+              <FormularioGratis volverAlInicio />
+            </>
+          )}
         </div>
       </main>
     </div>

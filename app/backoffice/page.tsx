@@ -52,7 +52,25 @@ import {
   ExternalLink,
   Eye,
   Globe2,
+  Lock,
+  LockOpen,
+  Presentation,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  SorteoEnVivo,
+  entrarPantallaCompleta,
+} from "@/components/sorteo-en-vivo";
+import { puedeSortearEnVivo, type GanadorEnVivo } from "@/lib/sorteo-en-vivo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -94,6 +112,8 @@ import {
   rechazarTransferencia,
   actualizarImagenSorteo,
   realizarSorteo,
+  cerrarParticipacionSorteo,
+  reabrirParticipacionSorteo,
   finalizarSorteoManual,
   actualizarDetallesSorteo,
   eliminarComprador,
@@ -157,6 +177,9 @@ export default function BackofficePage() {
     useState(false);
   const [finalizarSorteoModalAbierto, setFinalizarSorteoModalAbierto] =
     useState(false);
+  const [confirmarCierreAbierto, setConfirmarCierreAbierto] = useState(false);
+  const [cerrandoParticipacion, setCerrandoParticipacion] = useState(false);
+  const [sorteoEnVivoAbierto, setSorteoEnVivoAbierto] = useState(false);
   const [editarDetallesModalAbierto, setEditarDetallesModalAbierto] =
     useState(false);
   const [editarPacksModalAbierto, setEditarPacksModalAbierto] = useState(false);
@@ -633,6 +656,83 @@ export default function BackofficePage() {
     setRealizarSorteoModalAbierto(false);
   };
 
+  const handleCerrarParticipacion = async () => {
+    if (!sorteoActual) return;
+    setCerrandoParticipacion(true);
+    try {
+      const ok = await cerrarParticipacionSorteo(sorteoActual.id);
+      if (ok) {
+        await cargarDatos();
+        toast({
+          title: "Participación cerrada",
+          description:
+            "El formulario ya no acepta inscripciones. Cuando quieras, tocá \"Sortear en vivo\".",
+        });
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: "No se pudo cerrar la participación",
+        });
+      }
+    } catch (error) {
+      console.error("Error cerrando participación:", error);
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "No se pudo cerrar la participación",
+      });
+    }
+    setCerrandoParticipacion(false);
+    setConfirmarCierreAbierto(false);
+  };
+
+  const handleReabrirParticipacion = async () => {
+    if (!sorteoActual) return;
+    try {
+      const res = await reabrirParticipacionSorteo(sorteoActual.id);
+      if (res.ok) {
+        await cargarDatos();
+        toast({
+          title: "Participación reabierta",
+          description: "El formulario vuelve a aceptar inscripciones.",
+        });
+      } else {
+        toast({
+          variant: "destructive",
+          title: "No se pudo reabrir",
+          description: res.error,
+        });
+      }
+    } catch (error) {
+      console.error("Error reabriendo participación:", error);
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "No se pudo reabrir la participación",
+      });
+    }
+  };
+
+  const abrirSorteoEnVivo = () => {
+    // Dentro del click: el navegador solo permite pantalla completa con un gesto
+    entrarPantallaCompleta();
+    setSorteoEnVivoAbierto(true);
+  };
+
+  const cerrarSorteoEnVivo = async (ganador: GanadorEnVivo | null) => {
+    setSorteoEnVivoAbierto(false);
+    if (ganador) {
+      await cargarDatos();
+      toast({
+        title: "¡Sorteo realizado! 🎉",
+        description: `Ganador: ${ganador.nombre}${
+          ganador.instagram ? ` (${ganador.instagram})` : ""
+        } — Número ${ganador.numero}`,
+      });
+    }
+  };
+
   const handleFinalizarSorteoManual = async (
     ganadorNombre: string,
     numeroGanador: number,
@@ -1035,6 +1135,7 @@ export default function BackofficePage() {
     sorteoActual && estadisticas.chancesVendidas >= sorteoActual.total_chances;
   const puedeRealizarSorteo =
     sorteoCompleto && sorteoActual?.estado === "activo";
+  const sorteableEnVivo = !!sorteoActual && puedeSortearEnVivo(sorteoActual);
 
   // Paginación de las tablas: la búsqueda/filtro/export siguen operando
   // sobre compradoresActuales/HistoricoFiltrados completos, solo la vista se recorta
@@ -1164,6 +1265,37 @@ export default function BackofficePage() {
                 >
                   <Play className="w-4 h-4 mr-2" />
                   Realizar Sorteo
+                </Button>
+              )}
+              {sorteoActual?.estado === "activo" && (
+                <Button
+                  onClick={() => setConfirmarCierreAbierto(true)}
+                  size="sm"
+                  className="bg-gray-900 hover:bg-black"
+                >
+                  <Lock className="w-4 h-4 mr-2" />
+                  Cerrar participación
+                </Button>
+              )}
+              {sorteableEnVivo && sorteoActual?.estado === "cerrado" && (
+                <Button
+                  onClick={handleReabrirParticipacion}
+                  variant="outline"
+                  size="sm"
+                  className="border-gray-300"
+                >
+                  <LockOpen className="w-4 h-4 mr-2" />
+                  Reabrir
+                </Button>
+              )}
+              {sorteableEnVivo && (
+                <Button
+                  onClick={abrirSorteoEnVivo}
+                  size="sm"
+                  className="bg-[#ff0040] hover:bg-[#d90036] text-white"
+                >
+                  <Presentation className="w-4 h-4 mr-2" />
+                  Sortear en vivo
                 </Button>
               )}
               {(sorteoActual?.estado === "activo" ||
@@ -2359,6 +2491,46 @@ export default function BackofficePage() {
         }
         onFinalizado={handleFinalizarSorteoManual}
       />
+
+      <AlertDialog
+        open={confirmarCierreAbierto}
+        onOpenChange={setConfirmarCierreAbierto}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Cerrar la participación?</AlertDialogTitle>
+            <AlertDialogDescription>
+              El formulario deja de aceptar inscripciones y la web muestra el
+              aviso de sorteo cerrado. Después podés sortear en vivo entre los{" "}
+              {estadisticas.totalCompradores.toLocaleString("es-AR")}{" "}
+              participantes. Mientras no se sortee, se puede reabrir.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cerrandoParticipacion}>
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={cerrandoParticipacion}
+              onClick={(e) => {
+                e.preventDefault();
+                handleCerrarParticipacion();
+              }}
+            >
+              {cerrandoParticipacion ? "Cerrando..." : "Cerrar participación"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {sorteoActual && (
+        <SorteoEnVivo
+          open={sorteoEnVivoAbierto}
+          sorteoId={sorteoActual.id}
+          premio={sorteoActual.titulo_remera || sorteoActual.nombre}
+          onClose={cerrarSorteoEnVivo}
+        />
+      )}
 
       <Toaster />
     </div>
