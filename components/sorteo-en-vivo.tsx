@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react"
 import { Maximize2, Minimize2, Shuffle, Trophy, Users, X } from "lucide-react"
 import {
   obtenerParticipantesPresentacion,
+  simularSorteoEnVivo,
   sortearGanadorEnVivo,
 } from "@/lib/database"
 import type { GanadorEnVivo } from "@/lib/sorteo-en-vivo"
@@ -18,7 +19,12 @@ interface Props {
   sorteoId: string
   /** Premio que se muestra arriba (título del sorteo) */
   premio?: string | null
-  /** Se llama al cerrar; `ganador` viene si se sorteó */
+  /**
+   * Modo prueba: mismo show con los participantes reales, pero el ganador no se
+   * guarda y el sorteo sigue igual (no hace falta cerrarlo).
+   */
+  prueba?: boolean
+  /** Se llama al cerrar; `ganador` viene si se sorteó de verdad */
   onClose: (ganador: GanadorEnVivo | null) => void
 }
 
@@ -47,7 +53,13 @@ function salirPantallaCompleta() {
   document.exitFullscreen?.().catch(() => {})
 }
 
-export function SorteoEnVivo({ open, sorteoId, premio, onClose }: Props) {
+export function SorteoEnVivo({
+  open,
+  sorteoId,
+  premio,
+  prueba = false,
+  onClose,
+}: Props) {
   const [fase, setFase] = useState<Fase>("cargando")
   const [display, setDisplay] = useState("")
   const [cuenta, setCuenta] = useState<number | null>(null)
@@ -201,7 +213,7 @@ export function SorteoEnVivo({ open, sorteoId, premio, onClose }: Props) {
     arrancarCiclo(intervaloMezcla)
     timersRef.current.push(window.setTimeout(iniciarConteo, DURACION_MEZCLA))
     // El ganador se elige y guarda en el servidor mientras se mezcla
-    sortearGanadorEnVivo(sorteoId)
+    ;(prueba ? simularSorteoEnVivo : sortearGanadorEnVivo)(sorteoId)
       .then((res) => {
         if (res.ok && res.ganador) {
           ganadorRef.current = res.ganador
@@ -220,7 +232,7 @@ export function SorteoEnVivo({ open, sorteoId, premio, onClose }: Props) {
   const cerrar = () => {
     limpiarTimers()
     salirPantallaCompleta()
-    onClose(ganadorRef.current)
+    onClose(prueba ? null : ganadorRef.current)
   }
 
   const alternarPantallaCompleta = () => {
@@ -255,6 +267,12 @@ export function SorteoEnVivo({ open, sorteoId, premio, onClose }: Props) {
               }}
             />
           ))}
+        </div>
+      )}
+
+      {prueba && (
+        <div className="absolute left-5 top-5 rounded-full border border-yellow-400/40 bg-yellow-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-yellow-300">
+          Prueba · no se guarda
         </div>
       )}
 

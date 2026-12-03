@@ -11,6 +11,7 @@ export async function callAdminDatabase<T>(
     reabrirParticipacionSorteo: "sorteos",
     obtenerParticipantesPresentacion: "sorteos",
     sortearGanadorEnVivo: "sorteos",
+    simularSorteoEnVivo: "sorteos",
     actualizarImagenSorteo: "imagenes",
     actualizarPreciosYCantidadesSorteo: "sorteos",
     actualizarPreciosSorteo: "sorteos",

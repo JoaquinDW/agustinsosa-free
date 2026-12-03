@@ -760,6 +760,27 @@ export async function sortearGanadorEnVivo(sorteoId: string): Promise<{
   return { ok: true, ganador, total };
 }
 
+// Simulacro del sorteo en vivo: elige un ganador al azar entre los
+// participantes reales pero NO guarda nada ni cambia el estado del sorteo.
+// Sirve para probar la presentación en producción sin cerrar el sorteo.
+export async function simularSorteoEnVivo(sorteoId: string): Promise<{
+  ok: boolean;
+  error?: string;
+  ganador?: GanadorEnVivo;
+  total?: number;
+}> {
+  if (typeof window !== "undefined") {
+    return callAdminDatabase("simularSorteoEnVivo", [sorteoId]);
+  }
+  const participantes = await obtenerParticipantesSorteo(sorteoId);
+  const ganador = elegirGanador(participantes);
+  if (!ganador) return { ok: false, error: "No hay participantes" };
+  const total = participantes.filter(
+    (p) => (p.numeros_asignados?.length ?? 0) > 0,
+  ).length;
+  return { ok: true, ganador, total };
+}
+
 // Actualizar imagen del sorteo
 export async function actualizarImagenSorteo(
   sorteoId: string,

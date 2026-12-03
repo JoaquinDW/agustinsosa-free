@@ -180,6 +180,7 @@ export default function BackofficePage() {
   const [confirmarCierreAbierto, setConfirmarCierreAbierto] = useState(false);
   const [cerrandoParticipacion, setCerrandoParticipacion] = useState(false);
   const [sorteoEnVivoAbierto, setSorteoEnVivoAbierto] = useState(false);
+  const [sorteoEnVivoPrueba, setSorteoEnVivoPrueba] = useState(false);
   const [editarDetallesModalAbierto, setEditarDetallesModalAbierto] =
     useState(false);
   const [editarPacksModalAbierto, setEditarPacksModalAbierto] = useState(false);
@@ -714,9 +715,10 @@ export default function BackofficePage() {
     }
   };
 
-  const abrirSorteoEnVivo = () => {
+  const abrirSorteoEnVivo = (prueba = false) => {
     // Dentro del click: el navegador solo permite pantalla completa con un gesto
     entrarPantallaCompleta();
+    setSorteoEnVivoPrueba(prueba);
     setSorteoEnVivoAbierto(true);
   };
 
@@ -1288,9 +1290,24 @@ export default function BackofficePage() {
                   Reabrir
                 </Button>
               )}
+              {sorteoActual &&
+                !sorteoActual.ganador_id &&
+                sorteoActual.numero_ganador == null &&
+                sorteoActual.estado !== "sorteado" && (
+                  <Button
+                    onClick={() => abrirSorteoEnVivo(true)}
+                    variant="outline"
+                    size="sm"
+                    className="border-gray-300"
+                    title="Hace todo el show con los participantes reales, sin guardar ganador ni cerrar el sorteo"
+                  >
+                    <Presentation className="w-4 h-4 mr-2" />
+                    Probar presentación
+                  </Button>
+                )}
               {sorteableEnVivo && (
                 <Button
-                  onClick={abrirSorteoEnVivo}
+                  onClick={() => abrirSorteoEnVivo()}
                   size="sm"
                   className="bg-[#ff0040] hover:bg-[#d90036] text-white"
                 >
@@ -2528,6 +2545,7 @@ export default function BackofficePage() {
           open={sorteoEnVivoAbierto}
           sorteoId={sorteoActual.id}
           premio={sorteoActual.titulo_remera || sorteoActual.nombre}
+          prueba={sorteoEnVivoPrueba}
           onClose={cerrarSorteoEnVivo}
         />
       )}
