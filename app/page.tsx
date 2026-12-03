@@ -451,6 +451,8 @@ export default function LandingPage() {
   const sorteoCompleto =
     sorteo?.estado === "completo" ||
     sorteo?.estado === "sorteado" ||
+    // Participación cerrada desde el backoffice: oculta el formulario
+    sorteo?.estado === "cerrado" ||
     chancesVendidas >= TOTAL_CHANCES
 
   const PACKS = getPacks()
@@ -724,13 +726,16 @@ export default function LandingPage() {
                               {sorteo.numero_ganador}
                             </span>
                           </p>
-                          <p className="text-xs text-green-300/60">
-                            Según la Loteria de Medellín, Colombia{" "}
-                            {sorteo.updated_at &&
-                              new Date(sorteo.updated_at).toLocaleDateString(
-                                "es-AR",
-                              )}
-                          </p>
+                          {(sorteo.fecha_sorteo_realizado ||
+                            sorteo.updated_at) && (
+                            <p className="text-xs text-green-300/60">
+                              Sorteo realizado el{" "}
+                              {new Date(
+                                sorteo.fecha_sorteo_realizado ||
+                                  sorteo.updated_at,
+                              ).toLocaleDateString("es-AR")}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>

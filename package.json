@@ -17,6 +17,7 @@
     "test:whatsapp": "node --import tsx --test tests/whatsapp.test.ts",
     "test:promos": "node --import tsx --test tests/promos.test.ts",
     "test:pagos": "node --import tsx --test tests/pagos.test.ts",
+    "test:sorteo-en-vivo": "node --import tsx --test tests/sorteo-en-vivo.test.ts",
     "test:e2e:preview": "playwright test tests/e2e/admin-preview.spec.ts",
     "test-sorteos": "tsx scripts/test-sorteos.ts",
     "upload-contenido": "tsx scripts/upload-contenido-packs.ts",

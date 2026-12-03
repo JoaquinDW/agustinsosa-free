@@ -11,6 +11,14 @@ import { obtenerPrecioTransferencia } from "./precios-transferencia";
 import { generarCodigoPromo, type CampaniaPromo, type CodigoPromo } from "./promos";
 import { precioConPromo } from "./promos";
 import { normalizarTelefono } from "./whatsapp/normalizar";
+import {
+  ESTADOS_SORTEABLES,
+  elegirGanador,
+  muestraNombres,
+  puedeSortearEnVivo,
+  type GanadorEnVivo,
+  type ParticipanteSorteo,
+} from "./sorteo-en-vivo";
 import { anonimizarNombreRanking, LIMITE_RANKING_PUBLICO } from "./ranking-publico";
 import { PREMIOS_RANKING_VACIOS, validarPremiosRanking, type PremioRanking, type ResultadoRanking } from "./ranking-premios";
 
@@ -584,6 +592,193 @@ export async function finalizarSorteoManual(
     console.error("Error finalizando sorteo manualmente:", error);
     return false;
   }
+}
+
+// ─── Sorteo en vivo (cerrar participación + presentación en pantalla completa) ───
+
+// Trae todos los participantes pagados de un sorteo, paginando de a 1000.
+async function obtenerParticipantesSorteo(
+  sorteoId: string,
+): Promise<ParticipanteSorteo[]> {
+  const pagina = 1000;
+  const todos: ParticipanteSorteo[] = [];
+  for (let desde = 0; ; desde += pagina) {
+    const { data, error } = await supabase
+      .from("compradores")
+      .select("id, nombre, numeros_asignados, datos_encuesta")
+      .eq("sorteo_id", sorteoId)
+      .eq("estado_pago", "pagado")
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(desde, desde + pagina - 1);
+    if (error) throw new Error(error.message);
+    todos.push(...((data ?? []) as ParticipanteSorteo[]));
+    if (!data || data.length < pagina) break;
+  }
+  return todos;
+}
+
+// Cierra la participación: el formulario gratis deja de aceptar entradas
+// (`/api/participacion-gratuita` exige estado 'activo').
+export async function cerrarParticipacionSorteo(
+  sorteoId: string,
+): Promise<boolean> {
+  if (typeof window !== "undefined") {
+    return callAdminDatabase<boolean>("cerrarParticipacionSorteo", [sorteoId]);
+  }
+  const { data, error } = await supabase
+    .from("sorteos")
+    .update({ estado: "cerrado", updated_at: new Date().toISOString() })
+    .eq("id", sorteoId)
+    .in("estado", ["activo", "completo"])
+    .select("id");
+  if (error) {
+    console.error("Error cerrando participación:", error);
+    return false;
+  }
+  return (data?.length ?? 0) > 0;
+}
+
+// Vuelve a abrir la participación de un sorteo cerrado que todavía no se sorteó.
+export async function reabrirParticipacionSorteo(
+  sorteoId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (typeof window !== "undefined") {
+    return callAdminDatabase("reabrirParticipacionSorteo", [sorteoId]);
+  }
+  const { data: otroActivo } = await supabase
+    .from("sorteos")
+    .select("id")
+    .eq("estado", "activo")
+    .neq("id", sorteoId)
+    .limit(1);
+  if (otroActivo && otroActivo.length > 0) {
+    return { ok: false, error: "Ya hay otro sorteo activo" };
+  }
+  const { data, error } = await supabase
+    .from("sorteos")
+    .update({ estado: "activo", updated_at: new Date().toISOString() })
+    .eq("id", sorteoId)
+    .eq("estado", "cerrado")
+    .is("ganador_id", null)
+    .is("numero_ganador", null)
+    .select("id");
+  if (error) {
+    console.error("Error reabriendo participación:", error);
+    return { ok: false, error: "No se pudo reabrir la participación" };
+  }
+  if (!data || data.length === 0) {
+    return { ok: false, error: "El sorteo no está cerrado o ya tiene ganador" };
+  }
+  return { ok: true };
+}
+
+// Datos para la pantalla de presentación: total de participantes y una muestra
+// de nombres para el ciclado (sin email ni teléfono: se muestra en pantalla).
+export async function obtenerParticipantesPresentacion(
+  sorteoId: string,
+): Promise<{ total: number; nombres: string[] }> {
+  if (typeof window !== "undefined") {
+    return callAdminDatabase("obtenerParticipantesPresentacion", [sorteoId]);
+  }
+  const participantes = await obtenerParticipantesSorteo(sorteoId);
+  const conNumero = participantes.filter(
+    (p) => (p.numeros_asignados?.length ?? 0) > 0,
+  );
+  return {
+    total: conNumero.length,
+    nombres: muestraNombres(conNumero.map((p) => p.nombre)),
+  };
+}
+
+// Sortea el ganador entre todos los participantes de un sorteo con la
+// participación cerrada y lo guarda. El update condicionado (estado cerrado o
+// completo y sin ganador) evita sortear dos veces si se aprieta en dos lugares.
+export async function sortearGanadorEnVivo(sorteoId: string): Promise<{
+  ok: boolean;
+  error?: string;
+  ganador?: GanadorEnVivo;
+  total?: number;
+}> {
+  if (typeof window !== "undefined") {
+    return callAdminDatabase("sortearGanadorEnVivo", [sorteoId]);
+  }
+  const { data: sorteo, error: errorSorteo } = await supabase
+    .from("sorteos")
+    .select("id, estado, ganador_id, numero_ganador")
+    .eq("id", sorteoId)
+    .single();
+  if (errorSorteo || !sorteo) {
+    return { ok: false, error: "No se encontró el sorteo" };
+  }
+  if (!puedeSortearEnVivo(sorteo)) {
+    return {
+      ok: false,
+      error:
+        sorteo.estado === "sorteado" || sorteo.numero_ganador != null
+          ? "Este sorteo ya tiene ganador"
+          : "Primero cerrá la participación",
+    };
+  }
+
+  const participantes = await obtenerParticipantesSorteo(sorteoId);
+  const ganador = elegirGanador(participantes);
+  if (!ganador) return { ok: false, error: "No hay participantes" };
+  const total = participantes.filter(
+    (p) => (p.numeros_asignados?.length ?? 0) > 0,
+  ).length;
+
+  const ahora = new Date().toISOString();
+  const { data: actualizado, error } = await supabase
+    .from("sorteos")
+    .update({
+      estado: "sorteado",
+      ganador_id: ganador.compradorId,
+      ganador_nombre: ganador.nombre,
+      numero_ganador: ganador.numero,
+      fecha_sorteo_realizado: ahora,
+      updated_at: ahora,
+    })
+    .eq("id", sorteoId)
+    .in("estado", [...ESTADOS_SORTEABLES])
+    .is("ganador_id", null)
+    .select("id");
+  if (error) {
+    console.error("Error guardando ganador en vivo:", error);
+    return { ok: false, error: "No se pudo guardar el ganador" };
+  }
+  if (!actualizado || actualizado.length === 0) {
+    return { ok: false, error: "Este sorteo ya tiene ganador" };
+  }
+
+  const { error: errorMarca } = await supabase
+    .from("compradores")
+    .update({ es_ganador: true })
+    .eq("id", ganador.compradorId);
+  if (errorMarca) console.error("Error marcando ganador:", errorMarca);
+
+  return { ok: true, ganador, total };
+}
+
+// Simulacro del sorteo en vivo: elige un ganador al azar entre los
+// participantes reales pero NO guarda nada ni cambia el estado del sorteo.
+// Sirve para probar la presentación en producción sin cerrar el sorteo.
+export async function simularSorteoEnVivo(sorteoId: string): Promise<{
+  ok: boolean;
+  error?: string;
+  ganador?: GanadorEnVivo;
+  total?: number;
+}> {
+  if (typeof window !== "undefined") {
+    return callAdminDatabase("simularSorteoEnVivo", [sorteoId]);
+  }
+  const participantes = await obtenerParticipantesSorteo(sorteoId);
+  const ganador = elegirGanador(participantes);
+  if (!ganador) return { ok: false, error: "No hay participantes" };
+  const total = participantes.filter(
+    (p) => (p.numeros_asignados?.length ?? 0) > 0,
+  ).length;
+  return { ok: true, ganador, total };
 }
 
 // Actualizar imagen del sorteo
