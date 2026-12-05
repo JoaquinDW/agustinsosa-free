@@ -99,7 +99,7 @@ A third, free entry path also exists:
 - `/backoffice` (`app/backoffice/page.tsx`) — admin panel (password-protected client-side via `components/admin-login.tsx`); manages buyers, transfers, images, sorteo settings, winner selection
 - `/pago/exito|error|pendiente` — disabled legacy Mercado Pago redirect pages (404)
 - `/free` (`app/free/page.tsx`) — free-participation page (replaces the old Google Form QR). Replicates the marketing survey; on submit assigns exactly ONE number from the same pool and emails a confirmation. Posts to `/api/participacion-gratuita`.
-- `/terminos` — terms of service
+- `/terminos` — terms of service. Server-rendered from `contenido_sitio` (`app/terminos/page.tsx` reads it with `obtenerContenido`, `force-dynamic`) so the default terms never flash; section bodies are Markdown (`components/texto-markdown.tsx`, react-markdown + GFM + single-newline breaks, raw HTML ignored).
 
 API routes live in `app/api/`. Each corresponds to a specific action (create sorteo, confirm payment, upload image, etc.).
 
