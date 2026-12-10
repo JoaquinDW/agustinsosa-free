@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { CUENTAS_INSTAGRAM } from "@/lib/consentimientos";
 import * as XLSX from "xlsx";
+import { Bandera } from "@/components/bandera";
+import { nombrePais, paisDelParticipante } from "@/lib/pais-participante";
 
 // Helper function para detectar si un string es un número de teléfono o un usuario de Instagram
 const esNumeroTelefono = (valor: string | undefined): boolean => {
@@ -540,7 +542,7 @@ export default function BackofficePage() {
       Números: c.numeros_asignados.join(", "),
       Precio: c.precio_pagado,
       Moneda: c.moneda || "ARS",
-      País: c.pais_transferencia || "AR",
+      País: nombrePais(paisDelParticipante(c).pais),
       Fecha: new Date(c.created_at).toLocaleDateString(),
       Estado: c.estado_pago,
     }));
@@ -565,7 +567,7 @@ export default function BackofficePage() {
       Chances: c.cantidad_chances,
       Precio: c.precio_pagado,
       Moneda: c.moneda || "ARS",
-      País: c.pais_transferencia || "AR",
+      País: nombrePais(paisDelParticipante(c).pais),
       Estado: c.estado_pago,
     }));
 
@@ -1834,6 +1836,18 @@ export default function BackofficePage() {
                                     🍀 Gratuito
                                   </Badge>
                                 )}
+                                {(() => {
+                                  const { pais, elegido } = paisDelParticipante(comprador);
+                                  return (
+                                    <Badge
+                                      variant="outline"
+                                      className="gap-1 font-normal"
+                                      title={elegido ? "País elegido por el participante" : "Deducido del teléfono (participó antes del selector de país)"}
+                                    >
+                                      <Bandera pais={pais} /> {nombrePais(pais)}
+                                    </Badge>
+                                  );
+                                })()}
                               </div>
                               {comprador.datos_encuesta?.instagram && (
                                 <a
