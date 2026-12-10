@@ -19,6 +19,13 @@ import {
   normalizarInstagram,
 } from "@/lib/consentimientos"
 import { uploadToSupabase } from "@/lib/supabase-storage"
+import type { PaisTransferencia } from "@/lib/supabase"
+import {
+  COOKIE_DATOS_RECORDADOS,
+  DURACION_DATOS_RECORDADOS_SEGUNDOS,
+  OPCIONES_COOKIE_DATOS,
+  cifrarDatosRecordados,
+} from "@/lib/datos-recordados"
 
 export async function POST(request: NextRequest) {
   const unpublished = await requirePublishedSite(request)
@@ -34,6 +41,13 @@ export async function POST(request: NextRequest) {
     const aceptaEmail = formData.get("aceptaEmail") === "true"
     const aceptaWhatsapp = formData.get("aceptaWhatsapp") === "true"
     const sigueCanalWhatsapp = formData.get("sigueCanalWhatsapp") === "true"
+    // País del participante ("¿De dónde sos?"). Si falta (pestaña abierta antes
+    // de este cambio) se deduce del teléfono más abajo.
+    const paisElegido = String(formData.get("paisParticipante") || "")
+    const recordarDatos = formData.get("recordarDatos") === "true"
+    if (paisElegido && paisElegido !== "AR" && paisElegido !== "PY") {
+      return NextResponse.json({ error: "Elegí si sos de Argentina o de Paraguay." }, { status: 400 })
+    }
     if (!sigueCanalWhatsapp) {
       return NextResponse.json(
         { error: "Entrá al canal de WhatsApp y marcá «Ya sigo el canal»." },
@@ -62,10 +76,17 @@ export async function POST(request: NextRequest) {
     }
     // Se guarda normalizado (549… / 595…) para detectar el mismo número
     // escrito de distintas formas.
-    const telefonoNormalizado = normalizarTelefono(telefono)
+    // Un número sin código de país se lee como del país elegido.
+    const telefonoNormalizado = normalizarTelefono(
+      telefono,
+      (paisElegido || "AR") as PaisTransferencia,
+    )
     if (!telefonoNormalizado) {
       return NextResponse.json({ error: "Ingresá un número de teléfono válido." }, { status: 400 })
     }
+    const paisParticipante: PaisTransferencia =
+      (paisElegido as PaisTransferencia) ||
+      (telefonoNormalizado.startsWith("595") ? "PY" : "AR")
     if (!instagram) {
       return NextResponse.json(
         { error: "Ingresá tu usuario de Instagram (por ejemplo @tuusuario)." },
@@ -192,6 +213,7 @@ export async function POST(request: NextRequest) {
       numerosAsignados,
       datosEncuesta: {
         instagram,
+        pais: paisParticipante,
         capturas_instagram: capturasInstagram,
         // Declaración del participante; no implica verificación con WhatsApp.
         canal_whatsapp: { url: CANAL_WHATSAPP_URL, confirmado: sigueCanalWhatsapp },
@@ -215,7 +237,7 @@ export async function POST(request: NextRequest) {
         email: emailNormalizado,
         telefono: telefonoNormalizado,
         instagram,
-        pais: telefonoNormalizado?.startsWith("595") ? "PY" : "AR",
+        pais: paisParticipante,
         aceptaEmail: aceptaEmail === true,
         aceptaWhatsapp: aceptaWhatsapp === true,
         ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
@@ -245,11 +267,32 @@ export async function POST(request: NextRequest) {
       console.error("Error enviando email de participación gratuita:", emailError)
     }
 
-    return NextResponse.json({
+    const respuesta = NextResponse.json({
       success: true,
       numeroAsignado: numerosAsignados[0],
       compradorId: nuevoComprador.id,
     })
+
+    // "Recordar mis datos": se guardan solo en este dispositivo (cookie
+    // cifrada, lib/datos-recordados.ts). Con la casilla destildada se olvidan.
+    const tokenDatos = recordarDatos
+      ? cifrarDatosRecordados({
+          nombre: nombre.trim(),
+          email: emailNormalizado,
+          telefono: telefono.trim(),
+          instagram,
+          paisParticipante,
+        })
+      : null
+    if (tokenDatos) {
+      respuesta.cookies.set(COOKIE_DATOS_RECORDADOS, tokenDatos, {
+        ...OPCIONES_COOKIE_DATOS,
+        maxAge: DURACION_DATOS_RECORDADOS_SEGUNDOS,
+      })
+    } else if (!recordarDatos) {
+      respuesta.cookies.set(COOKIE_DATOS_RECORDADOS, "", { ...OPCIONES_COOKIE_DATOS, maxAge: 0 })
+    }
+    return respuesta
   } catch (error) {
     console.error("Error en participación gratuita:", error)
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 })
