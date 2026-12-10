@@ -1,8 +1,10 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, Check, CheckCircle2, ExternalLink, Instagram, Loader2, MessageCircle, Upload } from "lucide-react"
+import { ArrowLeft, Check, CheckCircle2, ExternalLink, Instagram, Loader2, MessageCircle, Upload, UserCheck } from "lucide-react"
+import { Bandera } from "@/components/bandera"
+import type { PaisTransferencia } from "@/lib/supabase"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -71,6 +73,51 @@ export function FormularioGratis({
   const [aceptaBases, setAceptaBases] = useState(false)
   // Consentimiento de marketing (email y WhatsApp): opcional y destildado por defecto.
   const [aceptaNovedades, setAceptaNovedades] = useState(false)
+  // País del participante: obligatorio. Define cómo se lee el teléfono.
+  const [pais, setPais] = useState<PaisTransferencia | null>(null)
+  // "Recordar mis datos" (lib/datos-recordados.ts): opcional, destildado.
+  const [recordarDatos, setRecordarDatos] = useState(false)
+  const [datosGuardados, setDatosGuardados] = useState(false)
+
+  // Autocompletar con los datos que este dispositivo pidió recordar, sin pisar
+  // lo que la persona ya haya empezado a escribir.
+  useEffect(() => {
+    let cancelado = false
+    fetch("/api/mis-datos", { cache: "no-store" })
+      .then((respuesta) => (respuesta.ok ? respuesta.json() : null))
+      .then((respuesta) => {
+        const datos = respuesta?.datos
+        if (cancelado || !datos) return
+        setNombre((v) => v || datos.nombre || "")
+        setEmail((v) => v || datos.email || "")
+        setTelefono((v) => v || datos.telefono || "")
+        setInstagram((v) => v || (datos.instagram ? `@${datos.instagram}` : ""))
+        if (datos.paisParticipante === "AR" || datos.paisParticipante === "PY") {
+          setPais((v) => v || datos.paisParticipante)
+        }
+        setRecordarDatos(true)
+        setDatosGuardados(true)
+      })
+      .catch(() => {})
+    return () => {
+      cancelado = true
+    }
+  }, [])
+
+  const olvidarDatos = async () => {
+    setNombre("")
+    setEmail("")
+    setTelefono("")
+    setInstagram("")
+    setPais(null)
+    setRecordarDatos(false)
+    setDatosGuardados(false)
+    try {
+      await fetch("/api/mis-datos", { method: "DELETE" })
+    } catch {
+      setError("No se pudieron borrar los datos guardados. Probá de nuevo.")
+    }
+  }
 
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -99,8 +146,17 @@ export function FormularioGratis({
       document.getElementById(`${id}-captura`)?.focus()
       return
     }
-    if (!normalizarTelefono(telefono)) {
-      setError("Ingresá un número de teléfono válido. Si es de Paraguay, incluí +595.")
+    if (!pais) {
+      setError("Elegí si sos de Argentina o de Paraguay.")
+      document.getElementById(`${id}-pais`)?.scrollIntoView({ block: "center", behavior: "smooth" })
+      return
+    }
+    if (!normalizarTelefono(telefono, pais)) {
+      setError(
+        pais === "PY"
+          ? "Ingresá un número de teléfono válido. Si no es de Paraguay, incluí el código de país (+54)."
+          : "Ingresá un número de teléfono válido. Si no es de Argentina, incluí el código de país (+595).",
+      )
       return
     }
     if (!normalizarInstagram(instagram)) {
@@ -121,6 +177,8 @@ export function FormularioGratis({
       body.append("aceptaEmail", String(aceptaNovedades))
       body.append("aceptaWhatsapp", String(aceptaNovedades))
       body.append("origen", JSON.stringify(obtenerOrigen()))
+      body.append("paisParticipante", pais)
+      body.append("recordarDatos", String(recordarDatos))
       if (SOLICITAR_CAPTURA_INSTAGRAM && captura) {
         body.append(`captura_${CUENTA_INSTAGRAM_REQUERIDA.id}`, captura)
       }
@@ -244,6 +302,51 @@ export function FormularioGratis({
       <section aria-labelledby={`${id}-datos-titulo`} className="space-y-5 border-t border-white/15 pt-6">
         <Paso numero={3} id={`${id}-datos-titulo`}>Completá tus datos</Paso>
         <p className="text-base text-zinc-300">Mayores de 18 años de Argentina o Paraguay. Una participación por persona.</p>
+        {datosGuardados && (
+          <div className="flex flex-col gap-3 rounded-lg border border-green-600/50 bg-green-950/20 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex items-start gap-2 text-base leading-snug text-gray-100">
+              <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-green-400" aria-hidden="true" />
+              Completamos tus datos guardados. Revisalos y cambiá lo que necesites.
+            </p>
+            <button
+              type="button"
+              onClick={olvidarDatos}
+              disabled={isLoading}
+              className="min-h-11 shrink-0 rounded-lg border border-white/30 px-3 py-2 text-base font-semibold text-gray-100 hover:border-[#ff0040] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            >
+              No soy yo / borrar mis datos
+            </button>
+          </div>
+        )}
+        <fieldset id={`${id}-pais`} className="space-y-1.5">
+          <legend className="mb-1.5 text-base text-gray-200">
+            ¿De dónde sos? <span className="text-[#ff0040]">*</span>
+          </legend>
+          <div role="radiogroup" className="grid grid-cols-2 gap-3">
+            {(["AR", "PY"] as const).map((opcion) => {
+              const elegido = pais === opcion
+              return (
+                <button
+                  key={opcion}
+                  type="button"
+                  role="radio"
+                  aria-checked={elegido}
+                  onClick={() => setPais(opcion)}
+                  disabled={isLoading}
+                  className={`flex min-h-12 items-center justify-center gap-2 rounded-lg px-3 py-3 text-base font-bold ring-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${
+                    elegido
+                      ? "bg-[#ff0040]/15 text-white ring-2 ring-[#ff0040]"
+                      : "bg-white/5 text-gray-200 ring-white/25 hover:bg-white/10"
+                  }`}
+                >
+                  <span className="text-xl" aria-hidden="true"><Bandera pais={opcion} /></span>
+                  {opcion === "PY" ? "Paraguay" : "Argentina"}
+                  {elegido && <Check className="h-5 w-5 text-[#ff0040]" aria-hidden="true" />}
+                </button>
+              )
+            })}
+          </div>
+        </fieldset>
         <Field label="Nombre y apellido" htmlFor={`${id}-nombre`}>
           <Input
             id={`${id}-nombre`}
@@ -278,7 +381,7 @@ export function FormularioGratis({
             type="tel"
             value={telefono}
             onChange={(e) => setTelefono(e.target.value)}
-            placeholder="Ej: 379 4123456"
+            placeholder={pais === "PY" ? "Ej: 0981 123 456" : "Ej: 379 4123456"}
             autoComplete="tel"
             disabled={isLoading}
           />
@@ -299,6 +402,14 @@ export function FormularioGratis({
       </section>
 
       <div className="space-y-4 text-base">
+        <div>
+          <Casilla checked={recordarDatos} onChange={setRecordarDatos} disabled={isLoading}>
+            Recordar mis datos para los próximos sorteos
+          </Casilla>
+          <p className="ml-8 text-sm text-zinc-400">
+            Se guardan solo en este celular, sin cuenta ni contraseña. Podés borrarlos cuando quieras.
+          </p>
+        </div>
         <Casilla checked={aceptaBases} onChange={setAceptaBases} disabled={isLoading} required>
           Soy mayor de 18 años y acepto las{" "}
           <Link href="/terminos" className="neon-text underline">
