@@ -3,6 +3,7 @@ import { Bebas_Neue, DM_Sans } from "next/font/google"
 import { GeistMono } from "geist/font/mono"
 import { headers } from "next/headers"
 import { PreviewBanner } from "@/components/preview-banner"
+import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 
 const bebasNeue = Bebas_Neue({
@@ -74,6 +75,7 @@ export default async function RootLayout({
       >
         {isPreview ? <PreviewBanner /> : null}
         {children}
+        <Analytics />
       </body>
     </html>
   )
