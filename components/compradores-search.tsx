@@ -9,10 +9,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Search, Filter, Hash } from "lucide-react"
+import { Search, Filter, Hash, Globe } from "lucide-react"
 
 interface CompradoresSearchProps {
-  onSearch: (query: string, filter: string, numeroExacto: string) => void
+  onSearch: (query: string, filter: string, numeroExacto: string, pais: string) => void
   totalResults: number
   totalCompradores: number
 }
@@ -25,6 +25,8 @@ export function CompradoresSearch({
   const [searchQuery, setSearchQuery] = useState("")
   const [filter, setFilter] = useState("todos")
   const [numeroExacto, setNumeroExacto] = useState("")
+  // "todos", "AR" o "PY": país del participante (lib/pais-participante.ts)
+  const [pais, setPais] = useState("todos")
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null)
 
   // Efecto para debounce de búsqueda
@@ -36,7 +38,7 @@ export function CompradoresSearch({
 
     // Crear nuevo timer
     debounceTimerRef.current = setTimeout(() => {
-      onSearch(searchQuery, filter, numeroExacto)
+      onSearch(searchQuery, filter, numeroExacto, pais)
     }, 300) // 300ms de debounce
 
     // Cleanup
@@ -45,7 +47,7 @@ export function CompradoresSearch({
         clearTimeout(debounceTimerRef.current)
       }
     }
-  }, [searchQuery, filter, numeroExacto, onSearch])
+  }, [searchQuery, filter, numeroExacto, pais, onSearch])
 
   const handleSearchChange = (value: string) => {
     setSearchQuery(value)
@@ -70,9 +72,10 @@ export function CompradoresSearch({
     setSearchQuery("")
     setFilter("todos")
     setNumeroExacto("")
+    setPais("todos")
 
     // Ejecutar búsqueda inmediatamente sin debounce
-    onSearch("", "todos", "")
+    onSearch("", "todos", "", "todos")
   }
 
   return (
@@ -97,6 +100,19 @@ export function CompradoresSearch({
             type="text"
             inputMode="numeric"
           />
+        </div>
+        <div className="flex items-center gap-2">
+          <Globe className="w-4 h-4 text-gray-400" />
+          <Select value={pais} onValueChange={setPais}>
+            <SelectTrigger className="w-44" aria-label="Filtrar por país">
+              <SelectValue placeholder="Filtrar por país" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos los países</SelectItem>
+              <SelectItem value="AR">🇦🇷 Argentina</SelectItem>
+              <SelectItem value="PY">🇵🇾 Paraguay</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex items-center gap-2">
           <Filter className="w-4 h-4 text-gray-400" />

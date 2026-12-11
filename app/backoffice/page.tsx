@@ -450,7 +450,7 @@ export default function BackofficePage() {
 
   // Búsqueda para compradores actuales
   const handleSearchActuales = useCallback(
-    (query: string, filter: string, numeroExacto: string) => {
+    (query: string, filter: string, numeroExacto: string, pais = "todos") => {
       let resultado = compradoresActuales;
 
       if (query.trim()) {
@@ -483,6 +483,12 @@ export default function BackofficePage() {
         );
       }
 
+      if (pais === "AR" || pais === "PY") {
+        resultado = resultado.filter(
+          (comprador) => paisDelParticipante(comprador).pais === pais,
+        );
+      }
+
       setCompradoresActualesFiltrados(resultado);
       setPaginaActuales(1);
     },
@@ -491,7 +497,7 @@ export default function BackofficePage() {
 
   // Búsqueda para compradores históricos
   const handleSearchHistorico = useCallback(
-    (query: string, filter: string, numeroExacto: string) => {
+    (query: string, filter: string, numeroExacto: string, pais = "todos") => {
       let resultado = compradoresHistorico;
 
       if (query.trim()) {
@@ -524,6 +530,12 @@ export default function BackofficePage() {
         );
       }
 
+      if (pais === "AR" || pais === "PY") {
+        resultado = resultado.filter(
+          (comprador) => paisDelParticipante(comprador).pais === pais,
+        );
+      }
+
       setCompradoresHistoricoFiltrados(resultado);
       setPaginaHistorico(1);
     },
@@ -532,7 +544,8 @@ export default function BackofficePage() {
 
   // Función para exportar compradores del sorteo actual a Excel
   const exportarCompradoresActualesExcel = () => {
-    const datos = compradoresActuales.map((c) => ({
+    // Exporta lo que se ve con los filtros aplicados (país, búsqueda, etc.).
+    const datos = compradoresActualesFiltrados.map((c) => ({
       Nombre: c.nombre,
       Email: c.email || "",
       Contacto: c.instagram_username
@@ -558,7 +571,8 @@ export default function BackofficePage() {
 
   // Función para exportar compradores del histórico a Excel
   const exportarCompradoresExcel = () => {
-    const datos = compradoresHistorico.map((c) => ({
+    // Exporta lo que se ve con los filtros aplicados (país, búsqueda, etc.).
+    const datos = compradoresHistoricoFiltrados.map((c) => ({
       Nombre: c.nombre,
       Email: c.email || "",
       Contacto: c.instagram_username
