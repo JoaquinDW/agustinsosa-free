@@ -48,7 +48,7 @@ export function entrarPantallaCompleta() {
   document.documentElement.requestFullscreen?.().catch(() => {})
 }
 
-function salirPantallaCompleta() {
+export function salirPantallaCompleta() {
   if (typeof document === "undefined" || !document.fullscreenElement) return
   document.exitFullscreen?.().catch(() => {})
 }

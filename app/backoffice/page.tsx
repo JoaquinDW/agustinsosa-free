@@ -57,6 +57,7 @@ import {
   Lock,
   LockOpen,
   Presentation,
+  RotateCcw,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -71,8 +72,13 @@ import {
 import {
   SorteoEnVivo,
   entrarPantallaCompleta,
+  salirPantallaCompleta,
 } from "@/components/sorteo-en-vivo";
-import { puedeSortearEnVivo, type GanadorEnVivo } from "@/lib/sorteo-en-vivo";
+import {
+  puedeSortearEnVivo,
+  puedeVolverASortear,
+  type GanadorEnVivo,
+} from "@/lib/sorteo-en-vivo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -116,6 +122,7 @@ import {
   realizarSorteo,
   cerrarParticipacionSorteo,
   reabrirParticipacionSorteo,
+  volverASortearEnVivo,
   finalizarSorteoManual,
   actualizarDetallesSorteo,
   eliminarComprador,
@@ -183,6 +190,9 @@ export default function BackofficePage() {
   const [cerrandoParticipacion, setCerrandoParticipacion] = useState(false);
   const [sorteoEnVivoAbierto, setSorteoEnVivoAbierto] = useState(false);
   const [sorteoEnVivoPrueba, setSorteoEnVivoPrueba] = useState(false);
+  const [confirmarResorteoAbierto, setConfirmarResorteoAbierto] =
+    useState(false);
+  const [resorteando, setResorteando] = useState(false);
   const [editarDetallesModalAbierto, setEditarDetallesModalAbierto] =
     useState(false);
   const [editarPacksModalAbierto, setEditarPacksModalAbierto] = useState(false);
@@ -736,6 +746,41 @@ export default function BackofficePage() {
     entrarPantallaCompleta();
     setSorteoEnVivoPrueba(prueba);
     setSorteoEnVivoAbierto(true);
+  };
+
+  const handleVolverASortear = async () => {
+    if (!sorteoActual?.ganador_id) return;
+    // Dentro del click: el navegador solo permite pantalla completa con un gesto
+    entrarPantallaCompleta();
+    setResorteando(true);
+    try {
+      const res = await volverASortearEnVivo(
+        sorteoActual.id,
+        sorteoActual.ganador_id,
+      );
+      if (res.ok) {
+        setConfirmarResorteoAbierto(false);
+        await cargarDatos();
+        setSorteoEnVivoPrueba(false);
+        setSorteoEnVivoAbierto(true);
+      } else {
+        salirPantallaCompleta();
+        toast({
+          variant: "destructive",
+          title: "No se pudo volver a sortear",
+          description: res.error,
+        });
+      }
+    } catch (error) {
+      console.error("Error volviendo a sortear:", error);
+      salirPantallaCompleta();
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "No se pudo volver a sortear",
+      });
+    }
+    setResorteando(false);
   };
 
   const cerrarSorteoEnVivo = async (ganador: GanadorEnVivo | null) => {
@@ -1321,6 +1366,17 @@ export default function BackofficePage() {
                     Probar presentación
                   </Button>
                 )}
+              {sorteoActual && puedeVolverASortear(sorteoActual) && (
+                <Button
+                  onClick={() => setConfirmarResorteoAbierto(true)}
+                  size="sm"
+                  className="bg-[#ff0040] hover:bg-[#d90036] text-white"
+                  title="Descalifica al ganador actual y sortea de nuevo entre los demás"
+                >
+                  <RotateCcw className="w-4 h-4 mr-2" />
+                  Volver a sortear
+                </Button>
+              )}
               {sorteableEnVivo && (
                 <Button
                   onClick={() => abrirSorteoEnVivo()}
@@ -2563,6 +2619,40 @@ export default function BackofficePage() {
               }}
             >
               {cerrandoParticipacion ? "Cerrando..." : "Cerrar participación"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={confirmarResorteoAbierto}
+        onOpenChange={(abierto) => {
+          if (!resorteando) setConfirmarResorteoAbierto(abierto);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Volver a sortear?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {sorteoActual?.ganador_nombre || "El ganador actual"}
+              {sorteoActual?.numero_ganador != null
+                ? ` (número ${sorteoActual.numero_ganador})`
+                : ""}{" "}
+              queda descalificado y no vuelve a salir. Se abre la presentación
+              para sortear de nuevo entre los demás participantes. El
+              formulario sigue cerrado.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={resorteando}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={resorteando}
+              onClick={(e) => {
+                e.preventDefault();
+                handleVolverASortear();
+              }}
+            >
+              {resorteando ? "Preparando..." : "Descalificar y volver a sortear"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

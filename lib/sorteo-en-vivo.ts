@@ -31,6 +31,31 @@ export function puedeSortearEnVivo(sorteo: {
   )
 }
 
+/**
+ * Se puede volver a sortear un sorteo que ya tiene ganador (por ejemplo, si el
+ * ganador no cumplía los requisitos): el ganador queda descalificado.
+ */
+export function puedeVolverASortear(sorteo: {
+  estado?: string | null
+  ganador_id?: string | null
+}): boolean {
+  return sorteo.estado === "sorteado" && !!sorteo.ganador_id
+}
+
+/** Participante descalificado de un sorteo (ver `volverASortearEnVivo`). */
+export function estaDescalificado(
+  datos: Record<string, unknown> | null | undefined,
+): boolean {
+  return !!datos?.descalificado
+}
+
+/** Participantes que pueden salir sorteados (sin los descalificados). */
+export function participantesHabilitados<
+  T extends { datos_encuesta?: Record<string, unknown> | null },
+>(participantes: T[]): T[] {
+  return participantes.filter((p) => !estaDescalificado(p.datos_encuesta))
+}
+
 /** Entero aleatorio uniforme en [0, max) con el generador criptográfico. */
 export function enteroAleatorio(max: number): number {
   if (!Number.isInteger(max) || max <= 0) throw new Error("max inválido")
@@ -64,6 +89,7 @@ export function elegirGanador(
   participantes: ParticipanteSorteo[],
   aleatorio: (max: number) => number = enteroAleatorio,
 ): GanadorEnVivo | null {
+  participantes = participantesHabilitados(participantes)
   const total = participantes.reduce(
     (acc, p) => acc + (p.numeros_asignados?.length ?? 0),
     0,
