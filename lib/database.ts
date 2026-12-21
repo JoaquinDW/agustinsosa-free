@@ -15,7 +15,9 @@ import {
   ESTADOS_SORTEABLES,
   elegirGanador,
   muestraNombres,
+  participantesHabilitados,
   puedeSortearEnVivo,
+  puedeVolverASortear,
   type GanadorEnVivo,
   type ParticipanteSorteo,
 } from "./sorteo-en-vivo";
@@ -615,7 +617,9 @@ async function obtenerParticipantesSorteo(
     todos.push(...((data ?? []) as ParticipanteSorteo[]));
     if (!data || data.length < pagina) break;
   }
-  return todos;
+  // Los descalificados (ganadores anulados con "Volver a sortear") no vuelven
+  // a salir ni aparecen en la presentación.
+  return participantesHabilitados(todos);
 }
 
 // Cierra la participación: el formulario gratis deja de aceptar entradas
@@ -758,6 +762,91 @@ export async function sortearGanadorEnVivo(sorteoId: string): Promise<{
   if (errorMarca) console.error("Error marcando ganador:", errorMarca);
 
   return { ok: true, ganador, total };
+}
+
+// Anula el ganador de un sorteo ya sorteado (por ejemplo, no seguía las
+// cuentas) y lo deja otra vez cerrado para sortear de nuevo entre los demás.
+// El ganador anterior queda descalificado en `datos_encuesta.descalificado`, así
+// no vuelve a salir. `ganadorId` es el ganador que ve el panel: si el sorteo ya
+// cambió (otra pestaña), no se toca nada.
+export async function volverASortearEnVivo(
+  sorteoId: string,
+  ganadorId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (typeof window !== "undefined") {
+    return callAdminDatabase("volverASortearEnVivo", [sorteoId, ganadorId]);
+  }
+  const { data: sorteo, error: errorSorteo } = await supabase
+    .from("sorteos")
+    .select("id, estado, ganador_id, numero_ganador")
+    .eq("id", sorteoId)
+    .single();
+  if (errorSorteo || !sorteo) {
+    return { ok: false, error: "No se encontró el sorteo" };
+  }
+  if (!puedeVolverASortear(sorteo) || sorteo.ganador_id !== ganadorId) {
+    return {
+      ok: false,
+      error: "El sorteo cambió. Recargá el panel y probá de nuevo.",
+    };
+  }
+
+  const { data: ganador, error: errorGanador } = await supabase
+    .from("compradores")
+    .select("id, datos_encuesta, es_ganador")
+    .eq("id", ganadorId)
+    .single();
+  if (errorGanador || !ganador) {
+    return { ok: false, error: "No se encontró al ganador" };
+  }
+  const datosAnteriores =
+    (ganador.datos_encuesta as Record<string, unknown> | null) ?? null;
+  const ahora = new Date().toISOString();
+  const { error: errorDescalificar } = await supabase
+    .from("compradores")
+    .update({
+      es_ganador: false,
+      datos_encuesta: {
+        ...(datosAnteriores ?? {}),
+        descalificado: {
+          fecha: ahora,
+          numero: sorteo.numero_ganador,
+        },
+      },
+    })
+    .eq("id", ganadorId);
+  if (errorDescalificar) {
+    console.error("Error descalificando ganador:", errorDescalificar);
+    return { ok: false, error: "No se pudo descalificar al ganador" };
+  }
+
+  const { data: actualizado, error } = await supabase
+    .from("sorteos")
+    .update({
+      estado: "cerrado",
+      ganador_id: null,
+      ganador_nombre: null,
+      numero_ganador: null,
+      fecha_sorteo_realizado: null,
+      updated_at: ahora,
+    })
+    .eq("id", sorteoId)
+    .eq("estado", "sorteado")
+    .eq("ganador_id", ganadorId)
+    .select("id");
+  if (error || !actualizado || actualizado.length === 0) {
+    if (error) console.error("Error reiniciando sorteo:", error);
+    // Deshacer la descalificación: el sorteo no cambió.
+    await supabase
+      .from("compradores")
+      .update({
+        es_ganador: ganador.es_ganador,
+        datos_encuesta: datosAnteriores,
+      })
+      .eq("id", ganadorId);
+    return { ok: false, error: "No se pudo volver a abrir el sorteo" };
+  }
+  return { ok: true };
 }
 
 // Simulacro del sorteo en vivo: elige un ganador al azar entre los

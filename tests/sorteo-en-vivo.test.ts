@@ -5,7 +5,9 @@ import {
   enteroAleatorio,
   instagramDe,
   muestraNombres,
+  participantesHabilitados,
   puedeSortearEnVivo,
+  puedeVolverASortear,
 } from "../lib/sorteo-en-vivo"
 
 const participantes = [
@@ -61,4 +63,23 @@ test("muestraNombres no repite y respeta el máximo", () => {
   assert.equal(m.length, 3)
   assert.equal(new Set(m).size, 3)
   assert.deepEqual(muestraNombres(nombres, 10).sort(), ["Ana", "Beto", "Caro", "Dani"])
+})
+
+test("los descalificados no pueden volver a salir", () => {
+  const conDescalificado = [
+    { id: "a", nombre: "Ana", numeros_asignados: [10], datos_encuesta: { descalificado: { numero: 10 } } },
+    { id: "c", nombre: "Caro", numeros_asignados: [20], datos_encuesta: { instagram: "caro" } },
+  ]
+  assert.deepEqual(participantesHabilitados(conDescalificado).map((p) => p.id), ["c"])
+  for (let i = 0; i < 5; i++) {
+    assert.equal(elegirGanador(conDescalificado, () => 0)?.compradorId, "c")
+  }
+  assert.equal(elegirGanador([conDescalificado[0]], () => 0), null)
+})
+
+test("solo se vuelve a sortear un sorteo con ganador", () => {
+  assert.equal(puedeVolverASortear({ estado: "sorteado", ganador_id: "x" }), true)
+  assert.equal(puedeVolverASortear({ estado: "sorteado", ganador_id: null }), false)
+  assert.equal(puedeVolverASortear({ estado: "cerrado", ganador_id: null }), false)
+  assert.equal(puedeVolverASortear({ estado: "activo", ganador_id: "x" }), false)
 })

@@ -13,6 +13,7 @@ const ACTION_RESOURCE = {
   obtenerParticipantesPresentacion: "sorteos",
   sortearGanadorEnVivo: "sorteos",
   simularSorteoEnVivo: "sorteos",
+  volverASortearEnVivo: "sorteos",
   actualizarImagenSorteo: "imagenes",
   actualizarPreciosYCantidadesSorteo: "sorteos",
   actualizarPreciosSorteo: "sorteos",
